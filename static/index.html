@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Earthquake Damage Grade Predictor</title>
+<style>
+  :root{
+    --bg:#0b0f1a; --card:#141a2b; --card2:#1b2236; --line:#27304a;
+    --txt:#eef2ff; --muted:#9aa6c4; --accent:#0a84ff; --accent2:#5e5ce6;
+    --green:#34C759; --amber:#FF9500; --red:#FF3B30;
+    --radius:22px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,"SF Pro Display",Segoe UI,Roboto,system-ui,sans-serif;
+    background:radial-gradient(1200px 600px at 70% -10%,#1a2540,transparent),
+               radial-gradient(900px 500px at 0% 100%,#16203a,transparent),var(--bg);
+    color:var(--txt);min-height:100vh;padding:42px 20px;
+  }
+  .wrap{max-width:1120px;margin:0 auto}
+  header{text-align:center;margin-bottom:38px}
+  header .badge{display:inline-block;font-size:12px;letter-spacing:2px;color:var(--accent);
+    background:rgba(10,132,255,.12);padding:6px 14px;border-radius:999px;margin-bottom:14px}
+  header h1{font-size:34px;font-weight:700;letter-spacing:-.5px}
+  header p{color:var(--muted);margin-top:10px;font-size:15px}
+  .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:26px}
+  @media(max-width:880px){.grid{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);
+    border-radius:var(--radius);padding:26px;
+    box-shadow:0 24px 60px -20px rgba(0,0,0,.6)}
+  .card h2{font-size:17px;font-weight:600;margin-bottom:18px;color:var(--txt)}
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:7px}
+  .field input,.field select{
+    width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);
+    background:#0e1424;color:var(--txt);font-size:14px;outline:none;transition:.2s}
+  .field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(10,132,255,.18)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .seg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .seg button{background:#0e1424;border:1px solid var(--line);color:var(--muted);
+    padding:10px;border-radius:12px;font-size:12px;cursor:pointer;transition:.2s;text-align:left}
+  .seg button:hover{border-color:var(--accent)}
+  .seg button.on{background:rgba(10,132,255,.16);border-color:var(--accent);color:var(--txt)}
+  .predict{margin-top:8px;width:100%;padding:15px;border:none;border-radius:16px;cursor:pointer;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+    font-size:16px;font-weight:600;letter-spacing:.3px;
+    box-shadow:0 14px 30px -10px rgba(10,132,255,.6);transition:.2s}
+  .predict:hover{transform:translateY(-2px)}
+  .predict:disabled{opacity:.6;cursor:wait}
+  /* result */
+  .result{text-align:center;display:none}
+  .result.show{display:block;animation:pop .4s ease}
+  @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+  .gauge{width:150px;height:150px;border-radius:50%;margin:6px auto 18px;
+    display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:700;
+    background:conic-gradient(var(--c,#0a84ff) calc(var(--p,0)*1%),#0e1424 0);position:relative}
+  .gauge::after{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--card)}
+  .gauge span{position:relative;z-index:1}
+  .rlabel{font-size:22px;font-weight:700;margin-bottom:4px}
+  .rsub{color:var(--muted);font-size:14px;margin-bottom:18px}
+  .bars{text-align:left;margin-top:6px}
+  .bar{margin-bottom:12px}
+  .bar .t{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .track{height:10px;border-radius:999px;background:#0e1424;overflow:hidden}
+  .fill{height:100%;border-radius:999px;transition:width .6s ease}
+  .note{font-size:12px;color:var(--muted);margin-top:16px;line-height:1.6}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:30px}
+  .err{color:var(--red);font-size:13px;margin-top:10px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">AI PROJECT · CLASSIFICATION</div>
+    <h1>ভূমিকম্প ক্ষতি-মাত্রা অনুমানকারী</h1>
+    <p>Earthquake Building Damage Grade Prediction — একটি বিল্ডিং-এর তথ্য দিন, AI বলে দেবে ক্ষতির মাত্রা (১/২/৩)</p>
+  </header>
+
+  <div class="grid">
+    <!-- INPUT -->
+    <div class="card">
+      <h2>বিল্ডিংয়ের তথ্য / Building Features</h2>
+      <div class="row2">
+        <div class="field"><label>তলার সংখ্যা (Floors)</label>
+          <input id="count_floors_pre_eq" type="number" value="2" min="1" max="9"></div>
+        <div class="field"><label>বয়স / Age (বছর)</label>
+          <input id="age" type="number" value="25" min="0" max="100"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Area %</label>
+          <input id="area_percentage" type="number" value="40" min="5" max="100"></div>
+        <div class="field"><label>Height %</label>
+          <input id="height_percentage" type="number" value="40" min="5" max="100"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>পরিবার সংখ্যা (Families)</label>
+          <input id="count_families" type="number" value="2" min="1" max="8"></div>
+        <div class="field"><label>Land Surface</label>
+          <select id="land_surface_condition"></select></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Foundation Type</label>
+          <select id="foundation_type"></select></div>
+        <div class="field"><label>Roof Type</label>
+          <select id="roof_type"></select></div>
+      </div>
+      <div class="field"><label>Primary Superstructure (মূল গঠন)</label>
+        <div class="seg" id="super"></div></div>
+      <div class="row2">
+        <div class="field"><label>Position</label>
+          <select id="position"></select></div>
+        <div class="field"><label>Plan Config</label>
+          <select id="plan_configuration"></select></div>
+      </div>
+      <button class="predict" id="go" onclick="predict()">অনুমান করুন / Predict</button>
+      <div class="err" id="err"></div>
+    </div>
+
+    <!-- RESULT -->
+    <div class="card">
+      <h2>ফলাফল / Prediction</h2>
+      <div class="result" id="result">
+        <div class="gauge" id="gauge"><span id="gval">--</span></div>
+        <div class="rlabel" id="rlabel">—</div>
+        <div class="rsub" id="rsub">Confidence: —%</div>
+        <div class="bars" id="bars"></div>
+      </div>
+      <div id="placeholder" style="color:var(--muted);text-align:center;padding:40px 0">
+        বিল্ডিংয়ের তথ্য দিয়ে <b>Predict</b> চাপ দিন।<br><br>
+        Enter building details and hit <b>Predict</b>.
+      </div>
+      <div class="note">
+        মডেল: scikit-learn pipeline (RandomForest / XGBoost / LogisticRegression) —
+        macro-F1 ≈ 0.61 validation set-এ। Grade-3 (সবচেয়ে ভারী ক্ষতি) অল্প সংখ্যক হওয়ায়
+        recall কম; প্রকৃত Kaggle ডেটা দিয়ে retrain করলে উন্নত হবে।
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">Earthquake Damage Grade AI · EDA + Preprocessing + ML + Flask Frontend</div>
+</div>
+
+<script>
+const SUPER_SHORT = {
+  has_superstructure_adobe_mud:'Adobe/Mud',
+  has_superstructure_mud_mortar_stone:'Mud-Mortar Stone',
+  has_superstructure_stone_flag:'Stone Flag',
+  has_superstructure_cement_mortar_stone:'Cement Stone',
+  has_superstructure_mud_mortar_brick:'Mud Brick',
+  has_superstructure_cement_mortar_brick:'Cement Brick',
+  has_superstructure_timber:'Timber',
+  has_superstructure_bamboo:'Bamboo',
+  has_superstructure_rc_non_engineered:'RC (non-eng)',
+  has_superstructure_rc_engineered:'RC (engineered)',
+  has_superstructure_other:'Other'
+};
+let selectedSuper = 'has_superstructure_mud_mortar_brick';
+
+async function loadOpts(){
+  const r = await fetch('/api/options'); const d = await r.json();
+  const fill = id => { const s=document.getElementById(id);
+    d.options[id].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;s.appendChild(o);}); };
+  ['land_surface_condition','foundation_type','roof_type','position','plan_configuration'].forEach(fill);
+  const sup = document.getElementById('super');
+  d.superstructure.forEach(k=>{const b=document.createElement('button');b.textContent=SUPER_SHORT[k]||k;
+    b.onclick=()=>{selectedSuper=k;[...sup.children].forEach(c=>c.classList.remove('on'));b.classList.add('on');};
+    if(k===selectedSuper)b.classList.add('on');sup.appendChild(b);});
+}
+async function predict(){
+  const err=document.getElementById('err');err.style.display='none';
+  const btn=document.getElementById('go');btn.disabled=true;btn.textContent='চলছে...';
+  const data={superstructure:selectedSuper};
+  ['count_floors_pre_eq','age','area_percentage','height_percentage','count_families',
+   'land_surface_condition','foundation_type','roof_type','position','plan_configuration']
+   .forEach(id=>{data[id]=document.getElementById(id).value;});
+  try{
+    const r=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const d=await r.json();
+    if(d.error){throw new Error(d.error);}
+    render(d);
+  }catch(e){err.textContent='Error: '+e.message;err.style.display='block';}
+  finally{btn.disabled=false;btn.textContent='অনুমান করুন / Predict';}
+}
+function render(d){
+  document.getElementById('placeholder').style.display='none';
+  const res=document.getElementById('result');res.classList.add('show');
+  const color=d.color;
+  const g=document.getElementById('gauge');g.style.setProperty('--c',color);g.style.setProperty('--p',d.confidence);
+  document.getElementById('gval').textContent=d.grade;
+  document.getElementById('gval').style.color=color;
+  document.getElementById('rlabel').textContent=d.label;
+  document.getElementById('rlabel').style.color=color;
+  document.getElementById('rsub').textContent='Confidence: '+d.confidence+'%';
+  const bars=document.getElementById('bars');bars.innerHTML='';
+  const palette=['#34C759','#FF9500','#FF3B30'];
+  Object.entries(d.probabilities).forEach(([k,v],i)=>{
+    const b=document.createElement('div');b.className='bar';
+    b.innerHTML=`<div class="t"><span>${k}</span><span>${v}%</span></div>
+      <div class="track"><div class="fill" style="width:${v}%;background:${palette[i]}"></div></div>`;
+    bars.appendChild(b);
+  });
+}
+loadOpts();
+</script>
+</body>
+</html>
